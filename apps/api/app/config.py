@@ -20,6 +20,7 @@ class Settings:
     handover_hmac_key: str = ""
     generation_model: str = "gemini-3.5-flash"
     embedding_model: str = "gemini-embedding-2"
+    serverless: bool = False
 
     def __post_init__(self):
         if not re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co", self.url):
@@ -61,4 +62,5 @@ class Settings:
             handover_hmac_key=os.getenv("HANDOVER_HMAC_KEY", ""),
             generation_model=os.getenv("GEMINI_GENERATION_MODEL", "gemini-3.5-flash") or "gemini-3.5-flash",
             embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2") or "gemini-embedding-2",
+            serverless=bool(os.getenv("VERCEL") or os.getenv("RECLAIM_SERVERLESS")),
         )

@@ -25,7 +25,7 @@ from .agents import (
 )
 from .config import Settings
 from .media import create_signed_photo_url, sanitize_image, upload_private_photo
-from .worker import run_worker_loop
+from .worker import drain_ready_jobs, run_worker_loop
 
 
 class Profile(BaseModel):
@@ -96,7 +96,7 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
         wake_event = asyncio.Event()
         app.state.worker_wake = wake_event
         worker_task = None
-        if cfg.db_ready and transport is None:
+        if cfg.db_ready and transport is None and not cfg.serverless:
             worker_task = asyncio.create_task(run_worker_loop(cfg, stop_event, wake_event))
         async with httpx.AsyncClient(
             base_url=cfg.url,
@@ -236,6 +236,7 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
             "db_ready": cfg.db_ready,
             "storage_ready": cfg.storage_ready,
             "ai_mode": "gemini" if cfg.gemini_ready else "deterministic_fallback",
+            "serverless": cfg.serverless,
         }
 
     @app.get("/v1/me", response_model=Profile)
@@ -423,8 +424,11 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                     return {"id": str(report_id), "status": initial_status, "revision": 1}
 
         res = await run_in_threadpool(_create)
-        if body.submit and hasattr(app.state, "worker_wake"):
-            app.state.worker_wake.set()
+        if body.submit:
+            if cfg.serverless and cfg.db_ready:
+                await run_in_threadpool(drain_ready_jobs, cfg, 4, True)
+            elif hasattr(app.state, "worker_wake"):
+                app.state.worker_wake.set()
         return res
 
     @app.post("/v1/reports/{report_id}/photos", status_code=201)
@@ -512,7 +516,9 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                     return {"id": str(report_id), "status": "open", "stage": "queued"}
 
         res = await run_in_threadpool(_submit)
-        if hasattr(app.state, "worker_wake"):
+        if cfg.serverless and cfg.db_ready:
+            await run_in_threadpool(drain_ready_jobs, cfg, 4, True)
+        elif hasattr(app.state, "worker_wake"):
             app.state.worker_wake.set()
         return res
 
@@ -532,6 +538,19 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
     @app.get("/v1/investigations/{report_id}")
     async def investigation_detail(report_id: UUID, actor=Depends(member)):
         profile, _ = actor
+
+        def _maybe_catchup():
+            if not (cfg.serverless and cfg.db_ready):
+                return
+            with require_db() as db:
+                row = db.execute(
+                    "select author_id, investigation_stage from public.reclaim_reports where id = %s and campus_id = %s",
+                    (report_id, profile.campus_id),
+                ).fetchone()
+                if row and (row[0] == profile.id or profile.role == "admin") and row[1] in ("queued", "extracting", "retrieving", "evaluating"):
+                    drain_ready_jobs(cfg, max_jobs=2, recover_leases=True)
+
+        await run_in_threadpool(_maybe_catchup)
 
         def _load():
             with require_db() as db:
@@ -729,8 +748,11 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                         raise HTTPException(409, str(exc)) from None
 
         res = await run_in_threadpool(_create)
-        if body.submit and hasattr(app.state, "worker_wake"):
-            app.state.worker_wake.set()
+        if body.submit:
+            if cfg.serverless and cfg.db_ready:
+                await run_in_threadpool(drain_ready_jobs, cfg, 4, True)
+            elif hasattr(app.state, "worker_wake"):
+                app.state.worker_wake.set()
         return res
 
     @app.get("/v1/claims/{claim_id}")
@@ -789,7 +811,9 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                         raise HTTPException(409, str(exc)) from None
 
         res = await run_in_threadpool(_submit)
-        if hasattr(app.state, "worker_wake"):
+        if cfg.serverless and cfg.db_ready:
+            await run_in_threadpool(drain_ready_jobs, cfg, 4, True)
+        elif hasattr(app.state, "worker_wake"):
             app.state.worker_wake.set()
         return res
 

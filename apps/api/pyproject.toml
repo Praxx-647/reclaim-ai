@@ -1,0 +1,7 @@
+[project]
+name = "reclaim-api"
+version = "0.4.0"
+requires-python = ">=3.12"
+
+[tool.vercel]
+entrypoint = "index:app"

@@ -70,7 +70,12 @@ def process_one_job(cfg: Settings) -> bool:
         return True
 
 
-def drain_ready_jobs(cfg: Settings, max_jobs: int = 20) -> int:
+def drain_ready_jobs(cfg: Settings, max_jobs: int = 20, recover_leases: bool = False) -> int:
+    if recover_leases:
+        try:
+            recover_expired_leases(cfg)
+        except Exception:
+            log.exception("Lease recovery error during bounded drain")
     processed = 0
     while processed < max_jobs and process_one_job(cfg):
         processed += 1

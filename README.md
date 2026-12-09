@@ -133,14 +133,17 @@ Playwright captures desktop (`1440px`) and mobile (`390px`) screenshots in `apps
 
 ---
 
-## Cloud Deployment (Render Free + Vercel)
+## Cloud Deployment (Vercel Hobby — Both Frontend & Backend, Zero Card)
 
-- **Backend & Embedded Worker (Render Free Web Service)**: Configured via [render.yaml](render.yaml), [apps/api/requirements.txt](apps/api/requirements.txt), and [apps/api/runtime.txt](apps/api/runtime.txt). Because Render's Background Worker type requires a paid plan, the FastAPI lifespan runs `run_worker_loop` in-process and recovers expired `workflow_jobs` leases automatically on startup/wake.
-- **Frontend (Vercel)**: Configured via [apps/web/vercel.json](apps/web/vercel.json) with SPA rewrites to `/index.html` for `/app`, `/demo`, `/login`, `/register`, and deep links.
+- **Backend API + Bounded Worker (`apps/api`)**: Configured via [apps/api/index.py](apps/api/index.py), [apps/api/pyproject.toml](apps/api/pyproject.toml), [apps/api/vercel.json](apps/api/vercel.json), and [apps/api/requirements.txt](apps/api/requirements.txt). When `VERCEL` is set, the infinite `run_worker_loop` is disabled and `POST /v1/reports` / `POST /v1/reports/{id}/submit` run bounded `drain_ready_jobs(cfg, max_jobs=4, recover_leases=True)` synchronously, with opportunistic lease-recovery catch-up on `GET /v1/investigations/{id}`.
+- **Frontend (`apps/web`)**: Configured via [apps/web/vercel.json](apps/web/vercel.json) with SPA rewrites to `/index.html` for `/app`, `/demo`, `/login`, `/register`, and deep links.
+- **Alternative (Render Free Web Service)**: [render.yaml](render.yaml) is preserved if deploying the backend on Render with in-process background worker polling.
 
 ---
 
 ## Known Limitations
+
+- **Serverless worker boundaries (Vercel Hobby)**: Under serverless execution, there is no continuous 24/7 background loop; investigations run bounded (`max_jobs=4`) when triggered by report submission and opportunistically recover expired leases (`max_jobs=2`) when viewing an active investigation. Cold starts add ~1–3 s on idle Python invocations, and long batch re-evaluations across many historical reports are not run in a single request.
 
 - **Live Gemini API execution**: Requires `GEMINI_API_KEY` in `apps/api/.env`. Without it, `ai.py` runs in `deterministic_fallback` mode and explicitly labels events and workspace metadata accordingly.
 - **Hosted Supabase Free-plan email delivery**: Built-in confirmation emails are rate-limited without custom SMTP; synthetic dev accounts in `tools/seed.py` and hosted tests use pre-confirmed `@example.invalid` users via the Auth Admin API.
