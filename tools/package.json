@@ -1,0 +1,1 @@
+{"name":"reclaim-migrations","private":true,"scripts":{"supabase":"supabase --workdir .."},"devDependencies":{"supabase":"3.5.0"}}
