@@ -53,14 +53,14 @@ class Settings:
     def load(cls):
         load_dotenv(Path(__file__).resolve().parents[1] / ".env")
         return cls(
-            os.getenv("SUPABASE_URL", ""),
-            os.getenv("SUPABASE_PUBLISHABLE_KEY", ""),
-            os.getenv("WEB_ORIGIN", "http://127.0.0.1:5173"),
-            database_url=os.getenv("DATABASE_URL", ""),
-            secret_key=os.getenv("SUPABASE_SECRET_KEY", ""),
-            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
-            handover_hmac_key=os.getenv("HANDOVER_HMAC_KEY", ""),
-            generation_model=os.getenv("GEMINI_GENERATION_MODEL", "gemini-3.5-flash") or "gemini-3.5-flash",
-            embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2") or "gemini-embedding-2",
+            os.getenv("SUPABASE_URL", "").strip().rstrip("/"),
+            os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip(),
+            os.getenv("WEB_ORIGIN", "http://127.0.0.1:5173").strip(),
+            database_url=os.getenv("DATABASE_URL", "").strip(),
+            secret_key=os.getenv("SUPABASE_SECRET_KEY", "").strip(),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+            handover_hmac_key=os.getenv("HANDOVER_HMAC_KEY", "").strip(),
+            generation_model=os.getenv("GEMINI_GENERATION_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash",
+            embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-2").strip() or "gemini-embedding-2",
             serverless=bool(os.getenv("VERCEL") or os.getenv("RECLAIM_SERVERLESS")),
         )
