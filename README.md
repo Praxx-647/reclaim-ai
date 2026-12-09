@@ -133,6 +133,13 @@ Playwright captures desktop (`1440px`) and mobile (`390px`) screenshots in `apps
 
 ---
 
+## Cloud Deployment (Render Free + Vercel)
+
+- **Backend & Embedded Worker (Render Free Web Service)**: Configured via [render.yaml](render.yaml), [apps/api/requirements.txt](apps/api/requirements.txt), and [apps/api/runtime.txt](apps/api/runtime.txt). Because Render's Background Worker type requires a paid plan, the FastAPI lifespan runs `run_worker_loop` in-process and recovers expired `workflow_jobs` leases automatically on startup/wake.
+- **Frontend (Vercel)**: Configured via [apps/web/vercel.json](apps/web/vercel.json) with SPA rewrites to `/index.html` for `/app`, `/demo`, `/login`, `/register`, and deep links.
+
+---
+
 ## Known Limitations
 
 - **Live Gemini API execution**: Requires `GEMINI_API_KEY` in `apps/api/.env`. Without it, `ai.py` runs in `deterministic_fallback` mode and explicitly labels events and workspace metadata accordingly.

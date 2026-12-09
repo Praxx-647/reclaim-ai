@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL || "";
+const url = (import.meta.env.VITE_SUPABASE_URL || "").replace(/\/+$/, "");
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "";
-const api = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+const api = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 export const configured = Boolean(url || key);
 export const valid =
   /^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url) &&
   /^sb_publishable_[A-Za-z0-9_-]+$/.test(key) &&
-  /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(api);
+  (/^(http:\/\/(localhost|127\.0\.0\.1):\d{1,5}|https:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?)$/.test(api));
 
 let client: SupabaseClient | undefined;
 

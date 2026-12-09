@@ -5,6 +5,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 
+_LOCAL_ORIGIN_RE = re.compile(r"http://(?:localhost|127\.0\.0\.1):[1-9][0-9]{0,4}")
+_HTTPS_ORIGIN_RE = re.compile(r"https://[A-Za-z0-9.-]+(?::[1-9][0-9]{0,4})?")
+
+
 @dataclass(frozen=True)
 class Settings:
     url: str
@@ -22,10 +26,15 @@ class Settings:
             raise ValueError("SUPABASE_URL must identify one hosted project")
         if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", self.publishable) or "REPLACE" in self.publishable:
             raise ValueError("Configure the project's publishable key")
-        if not re.fullmatch(r"http://(?:localhost|127\.0\.0\.1):[1-9][0-9]{0,4}", self.origin):
-            raise ValueError("WEB_ORIGIN must be a local development origin")
+        origins = [o.strip().rstrip("/") for o in self.origin.split(",") if o.strip()]
+        if not origins or any(not (_LOCAL_ORIGIN_RE.fullmatch(o) or _HTTPS_ORIGIN_RE.fullmatch(o)) for o in origins):
+            raise ValueError("WEB_ORIGIN must contain local HTTP or HTTPS origins")
         if self.secret_key and not self.secret_key.startswith("sb_secret_"):
             raise ValueError("SUPABASE_SECRET_KEY must be a server secret key")
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.origin.split(",") if o.strip()]
 
     @property
     def db_ready(self) -> bool:

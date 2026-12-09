@@ -93,9 +93,11 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         stop_event = asyncio.Event()
+        wake_event = asyncio.Event()
+        app.state.worker_wake = wake_event
         worker_task = None
         if cfg.db_ready and transport is None:
-            worker_task = asyncio.create_task(run_worker_loop(cfg, stop_event))
+            worker_task = asyncio.create_task(run_worker_loop(cfg, stop_event, wake_event))
         async with httpx.AsyncClient(
             base_url=cfg.url,
             headers={"apikey": cfg.publishable},
@@ -117,7 +119,7 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
     app = FastAPI(title="RECLAIM", version="0.4", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[cfg.origin],
+        allow_origins=cfg.allowed_origins,
         allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
@@ -420,7 +422,10 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                         )
                     return {"id": str(report_id), "status": initial_status, "revision": 1}
 
-        return await run_in_threadpool(_create)
+        res = await run_in_threadpool(_create)
+        if body.submit and hasattr(app.state, "worker_wake"):
+            app.state.worker_wake.set()
+        return res
 
     @app.post("/v1/reports/{report_id}/photos", status_code=201)
     async def upload_photo(report_id: UUID, file: UploadFile = File(...), actor=Depends(member)):
@@ -506,7 +511,10 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                     )
                     return {"id": str(report_id), "status": "open", "stage": "queued"}
 
-        return await run_in_threadpool(_submit)
+        res = await run_in_threadpool(_submit)
+        if hasattr(app.state, "worker_wake"):
+            app.state.worker_wake.set()
+        return res
 
     @app.get("/v1/reports/{report_id}", response_model=Report)
     async def detail(report_id: UUID, actor=Depends(member)):
@@ -720,7 +728,10 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                     except PermissionError as exc:
                         raise HTTPException(409, str(exc)) from None
 
-        return await run_in_threadpool(_create)
+        res = await run_in_threadpool(_create)
+        if body.submit and hasattr(app.state, "worker_wake"):
+            app.state.worker_wake.set()
+        return res
 
     @app.get("/v1/claims/{claim_id}")
     async def get_claim(claim_id: UUID, actor=Depends(member)):
@@ -777,7 +788,10 @@ def create_app(settings: Settings | None = None, *, transport=None, signing_keys
                     except ValueError as exc:
                         raise HTTPException(409, str(exc)) from None
 
-        return await run_in_threadpool(_submit)
+        res = await run_in_threadpool(_submit)
+        if hasattr(app.state, "worker_wake"):
+            app.state.worker_wake.set()
+        return res
 
     @app.patch("/v1/notifications/{notification_id}")
     async def mark_notification_read(notification_id: UUID, actor=Depends(member)):

@@ -64,6 +64,9 @@ def test_scoped_reads(api):
 def test_config_fails_closed():
     with pytest.raises(ValueError): Settings(URL,"sb_secret_test","http://localhost:5173")
     with pytest.raises(ValueError): Settings("http://localhost","sb_publishable_test","http://localhost:5173")
+    with pytest.raises(ValueError): Settings(URL,"sb_publishable_test","http://example.com")
+    prod = Settings(URL,"sb_publishable_test","https://reclaim-ai.vercel.app,http://127.0.0.1:5173")
+    assert prod.allowed_origins == ["https://reclaim-ai.vercel.app", "http://127.0.0.1:5173"]
 
 
 def test_admin_scope_pagination_and_unassigned_denial():
